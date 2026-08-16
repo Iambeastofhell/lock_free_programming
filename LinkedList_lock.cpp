@@ -1,5 +1,7 @@
-
 #include <bits/stdc++.h>
+#include <thread>
+#include <mutex>
+
 using namespace std;
 
 class Node{
@@ -11,9 +13,11 @@ class Node{
             this -> next = nullptr;
         }
 };
+
 class LinkedList{
     private:
         Node* head;
+        mutex  mtx;
     public:
         
         LinkedList(){
@@ -21,6 +25,7 @@ class LinkedList{
         }
 
         void push(int value){
+            lock_guard<mutex> lock(mtx);
             Node* newNode = new Node(value);
             if(head == nullptr ){
                 head = newNode;
@@ -31,7 +36,11 @@ class LinkedList{
             head = newNode;
             return; 
         }
+
         void print(){
+            
+            lock_guard<mutex> lock(mtx);
+            
             Node* node = head;
             if(node == nullptr){
                 cout << "Empty list\n";
@@ -42,7 +51,11 @@ class LinkedList{
                 node = node -> next;
             }
         }
+        
         bool contains(int value){
+            
+            lock_guard<mutex> lock(mtx);
+            
             Node* node = head;
             while(node){
                 if(node -> value == value) return true;
@@ -50,7 +63,10 @@ class LinkedList{
             }
             return false;
         }
+
         int pop(){
+            
+            lock_guard<mutex> lock(mtx);
             if(head == nullptr){
                 return -1;
             }
@@ -60,22 +76,10 @@ class LinkedList{
             delete node;
             return value; 
         }
+
         int pop(int value){
-            Node* node = head, *prev = nullptr;
-            while(node){
-                if(node -> value == value){
-                    Node* store = node;
-                    prev -> next = node -> next;
-                    int value = store -> value;
-                    delete store;
-                    return value;
-                }
-                prev = node;
-                node = node -> next;
-            }   
-            return -1;
-        }
-        int pop(int value){
+            
+            lock_guard<mutex> lock(mtx);
             Node* node = head, *prev = nullptr;
             while(node){
                 if(node -> value == value){

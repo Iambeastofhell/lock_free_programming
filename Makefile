@@ -1,0 +1,5 @@
+coarseGain:
+	g++ -std=c++17 -pthread LinkedList_lock.cpp 
+	./a.out
+clean:
+	rm -rf a.out

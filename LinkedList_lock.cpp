@@ -103,7 +103,15 @@ int main() {
     LinkedList ll;
 
     vector<thread> threads;
+    
+    /*
+        For pushing
 
+        Thread 0 --> 0 ... 999
+        Thread 1 --> 1000 ... 1999
+        Thread 2 --> 2000 ... 2999
+        Thread 3 --> 3000 ... 3999
+    */
 
 
     // Multiple threads pushing
@@ -128,3 +136,41 @@ int main() {
 
     threads.clear();
 
+    // Multiple threads checking values
+    for (int i = 0; i < 4; i++) {
+        threads.emplace_back([&ll, i]() {
+            for (int j = 0; j < 1000; j++) {
+                ll.contains(i * 1000 + j);
+            }
+        });
+    }
+
+    // Wait for all contains threads
+    for (auto& t : threads) {
+        t.join();
+    }
+
+    cout << "Finished contains operations.\n";
+
+    threads.clear();
+
+    // Multiple threads popping from the front
+    for (int i = 0; i < 4; i++) {
+        threads.emplace_back([&ll]() {
+            for (int j = 0; j < 500; j++) {
+                ll.pop();
+            }
+        });
+    }
+
+    for (auto& t : threads) {
+        t.join();
+    }
+
+    cout << "Finished popping.\n";
+
+    ll.print();
+    cout << "\n";
+
+    return 0;
+}

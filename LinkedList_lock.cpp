@@ -4,6 +4,9 @@
 
 using namespace std;
 
+/*
+    Coarse Gain: In this approach, a single lock is used to protect the entire linked list. Only one thread can access or modify the list at a time.
+*/
 class Node{
     public:
         int value;
@@ -95,3 +98,33 @@ class LinkedList{
             return -1;
         }
 };
+
+int main() {
+    LinkedList ll;
+
+    vector<thread> threads;
+
+
+
+    // Multiple threads pushing
+    for (int i = 0; i < 4; i++) {
+        //emplace_back(), because we dont want to make a new copy.
+        threads.emplace_back([&ll, i]() {
+            for (int j = 0; j < 1000; j++) {
+                ll.push(i * 1000 + j);
+            }
+        });
+    }
+
+    // Wait for all push threads
+    for (auto& t : threads) {
+        t.join();
+    }
+
+    cout << "Finished pushing.\n";
+
+    ll.print();
+    cout << "\n";
+
+    threads.clear();
+

@@ -29,24 +29,26 @@ We implemented three basic operations:
 
 In Week 2, we implemented a **fine-grained locked linked list** using **per-node mutexes**.
 
-Unlike the coarse-grained approach, where a single mutex protects the entire list, each node in the linked list has its own mutex. This allows multiple threads to operate on different parts of the list concurrently, reducing contention.
-
-For list traversal, we use **hand-over-hand locking (lock coupling)**. A thread locks the current node, then acquires the lock on the next node before releasing the lock on the current node. This ensures that the node being accessed remains valid while the thread moves through the list.
+Unlike the coarse-grained approach, where a single mutex protects the entire linked list, each node has its own mutex. We use **hand-over-hand locking (lock coupling)** while traversing the list: the next node is locked before releasing the lock on the current node.
 
 ### Implemented Operations
 
-We implemented the same basic operations as in Week 1:
+1. **`push()`** — Inserts a new node at the beginning of the linked list.
+2. **`pop()`** — Removes the first node from the linked list.
+3. **`contains()`** — Searches for a given value using hand-over-hand locking.
+4. **`pop(value)`** — Searches for and removes a node with the specified value.
 
-1. **`push()`** — Inserts a new node at the beginning of the linked list while protecting the head pointer.
-2. **`pop()`** — Removes the first node while safely synchronizing access to the head.
-3. **`contains()`** — Traverses the list using hand-over-hand locking, acquiring the lock for the next node before releasing the current node.
-4. **`pop(value)`** — Searches for and removes a node with the specified value using hand-over-hand locking.
+### Skip List
 
-### Key Difference from Coarse-Grained Locking
+We also implemented a **Skip List** as part of Week 2.
 
-The main difference between the two approaches is the **granularity of locking**:
+A Skip List is a probabilistic data structure that uses multiple levels of forward pointers to skip over nodes, providing faster average-case search compared to a normal linked list.
 
-* **Coarse-grained:** One mutex protects the entire list.
-* **Fine-grained:** Each node has its own mutex, allowing concurrent operations on different parts of the list.
+Our implementation currently uses a **single mutex** to protect the entire Skip List.
 
-The fine-grained implementation introduces more locking and unlocking operations, but it can provide greater concurrency by allowing multiple threads to access different nodes simultaneously.
+### Implemented Operations
+
+1. **`insert()`** — Inserts a value into the Skip List.
+2. **`contains()`** — Searches for a value using the different levels of the Skip List.
+3. **`remove()`** — Removes a value and updates the required forward pointers.
+4. **`print()`** — Prints the elements of the Skip List.

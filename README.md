@@ -52,3 +52,21 @@ Our implementation currently uses a **single mutex** to protect the entire Skip 
 2. **`contains()`** — Searches for a value using the different levels of the Skip List.
 3. **`remove()`** — Removes a value and updates the required forward pointers.
 4. **`print()`** — Prints the elements of the Skip List.
+
+
+## Week 3
+
+### Benchmarking
+
+In Week 3, we added benchmarking support for the **coarse-grained** and **fine-grained** linked lists.
+
+The benchmark runs concurrent operations using:
+
+* **1 thread**
+* **4 threads**
+* **8 threads**
+
+It measures the **execution time** and **throughput (operations/second)** for each configuration.
+
+We also updated the coarse-grained and fine-grained implementations to separate the data-structure code into header files, making them easier to reuse with the benchmarking code.
+

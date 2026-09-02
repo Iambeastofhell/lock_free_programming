@@ -1,12 +1,21 @@
+CXX = g++
+CXXFLAGS = -std=c++17 -pthread
+
 coarseGain:
-	g++ -std=c++17 -pthread LinkedList_lock.cpp 
-	./a.out
+	$(CXX) $(CXXFLAGS) LinkedList_lock.cpp -o coarseGain
+	./coarseGain
+
 fineGrain:
-	g++ -std=c++17 -pthread LinkedList_FineGrain.cpp 
-	./a.out
+	$(CXX) $(CXXFLAGS) LinkedList_FineGrain.cpp -o fineGrain
+	./fineGrain
+
 skipList:
-	g++ -std=c++17 -pthread SkipList_lock.cpp
-	./a.out
+	$(CXX) $(CXXFLAGS) SkipList_lock.cpp -o skipList
+	./skipList
+
+benchmark:
+	$(CXX) $(CXXFLAGS) benchmarking.cpp -o benchmark
+	./benchmark
 
 clean:
-	rm -rf a.out
+	rm -f coarseGain fineGrain skipList benchmark

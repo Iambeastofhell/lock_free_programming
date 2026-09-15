@@ -1,18 +1,21 @@
-#include <bits/stdc++.h>
+#include <iostream>
+#include <vector>
 #include <thread>
+#include <random>
 #include <chrono>
-
-//Currently for FineGrain version.
+#include <iomanip>
 #include "LinkedList_lock.hpp"
-
-// #include "LinkedList_FineGrain.hpp"
+#include "LinkedList_FineGrain.hpp"
+#include "SkipList_lock.hpp"
+#include "SkipList_FineGrain.hpp"
 
 using namespace std;
 using namespace chrono;
 
 const int OPERATIONS = 100000;
 
-void worker(LinkedList& list, int seed) {
+template<typename List>
+void worker(List& list, int seed) {
     mt19937 gen(seed);
     uniform_int_distribution<int> value_dist(1, 1000);
     uniform_int_distribution<int> operation_dist(0, 2);
@@ -21,67 +24,50 @@ void worker(LinkedList& list, int seed) {
         int value = value_dist(gen);
         int operation = operation_dist(gen);
 
-        if (operation == 0) {
-            list.contains(value);
-        }
-        else if (operation == 1) {
-            list.push(value);
-        }
-        else {
-            list.pop(value);
-        }
+        if (operation == 0) list.contains(value);
+        else if (operation == 1) list.push(value);
+        else list.pop(value);
     }
 }
 
-void benchmark(int numThreads) {
-
-    LinkedList list;
-
-    // Initial data
-    for (int i = 0; i < 1000; i++) {
-        list.push(i);
-    }
+template<typename List>
+double runBenchmark(const string& name, int numThreads) {
+    List list;
+    for (int i = 0; i < 1000; i++) list.push(i);
 
     vector<thread> threads;
-
     auto start = high_resolution_clock::now();
 
-    for (int i = 0; i < numThreads; i++) {
-        threads.emplace_back(worker, ref(list), i + 1);
-    }
-
-    for (auto& t : threads) {
-        t.join();
-    }
+    for (int i = 0; i < numThreads; i++) threads.emplace_back(worker<List>, ref(list), i + 1);
+    for (auto& t : threads) t.join();
 
     auto end = high_resolution_clock::now();
+    auto duration = duration_cast<milliseconds>(end - start).count();
+    long long totalOperations = 1LL * numThreads * OPERATIONS;
+    double throughput = duration > 0 ? (double)totalOperations / duration * 1000.0 : 0.0;
 
-    auto duration =
-        duration_cast<milliseconds>(end - start).count();
+    cout << left << setw(22) << name << setw(10) << numThreads
+         << setw(12) << duration << setw(15) << (long long)throughput << '\n';
 
-    long long totalOperations =
-        1LL * numThreads * OPERATIONS;
-
-    double throughput =
-        (double)totalOperations / duration * 1000.0;
-
-    cout << "Threads      : " << numThreads << '\n';
-    cout << "Operations   : " << totalOperations << '\n';
-    cout << "Time         : " << duration << " ms\n";
-    cout << "Throughput   : " << throughput
-         << " ops/sec\n";
-
-    cout << "-----------------------------\n";
+    return throughput;
 }
 
 int main() {
+    vector<int> threadCounts = {1, 4, 8};
 
-    cout << "Fine-Grained Linked List Benchmark\n";
-    cout << "===================================\n";
+    cout << "Linked List / Skip List Lock Comparison\n";
+    cout << "========================================\n";
+    cout << left << setw(22) << "Structure" << setw(10) << "Threads"
+         << setw(12) << "Time(ms)" << setw(15) << "Ops/sec" << '\n';
+    cout << string(59, '-') << '\n';
 
-    benchmark(1);
-    benchmark(4);
-    // benchmark(8);
+    for (int t : threadCounts) {
+        runBenchmark<CoarseLinkedList>("LinkedList Coarse", t);
+        runBenchmark<FineGrainLinkedList>("LinkedList Fine", t);
+        runBenchmark<CoarseSkipList>("SkipList Coarse", t);
+        runBenchmark<FineGrainSkipList>("SkipList Fine", t);
+        cout << string(59, '-') << '\n';
+    }
 
     return 0;
 }

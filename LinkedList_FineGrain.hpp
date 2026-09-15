@@ -1,6 +1,11 @@
+#ifndef LINKEDLIST_FINEGRAIN_HPP
+#define LINKEDLIST_FINEGRAIN_HPP
+
 #include <bits/stdc++.h>
 #include <thread>
 #include <mutex>
+
+namespace fgll {
 
 using namespace std;
 
@@ -249,3 +254,9 @@ public:
         return -1;
     }
 };
+
+} // namespace fgll
+
+using FineGrainLinkedList = fgll::LinkedList;
+
+#endif

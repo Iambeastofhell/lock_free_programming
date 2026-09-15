@@ -1,5 +1,5 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -pthread
+CXXFLAGS = -std=c++17 -pthread -O2
 
 coarseGain:
 	$(CXX) $(CXXFLAGS) LinkedList_lock.cpp -o coarseGain
@@ -13,9 +13,13 @@ skipList:
 	$(CXX) $(CXXFLAGS) SkipList_lock.cpp -o skipList
 	./skipList
 
-benchmark:
-	$(CXX) $(CXXFLAGS) benchmarking.cpp -o benchmark
-	./benchmark
+skipListFineGrain:
+	$(CXX) $(CXXFLAGS) SkipList_FineGrain.cpp -o skipListFineGrain
+	./skipListFineGrain
+
+compare:
+	$(CXX) $(CXXFLAGS) benchmarking.cpp -o compare
+	./compare
 
 clean:
-	rm -f coarseGain fineGrain skipList benchmark
+	rm -f coarseGain fineGrain skipList skipListFineGrain compare

@@ -4,6 +4,8 @@
 #include <iostream>
 #include <mutex>
 
+namespace cll {
+
 using namespace std;
 
 /*
@@ -124,5 +126,9 @@ public:
         return -1;
     }
 };
+
+} // namespace cll
+
+using CoarseLinkedList = cll::LinkedList;
 
 #endif

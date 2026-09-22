@@ -140,7 +140,8 @@ public:
     void push(int value) { insert(value); }
     int pop(int value) { return remove(value) ? value : -1; }
 
-    void insert(int value) {
+    // Returns true if this thread inserted the value, false if it was already present.
+    bool insert(int value) {
         int lvl = randomLevel();
         Node* newNode = new Node(value, lvl);
         vector<Node*> preds(MAX_LEVEL + 1, nullptr);
@@ -149,7 +150,7 @@ public:
         while (true) {
             if (find(value, preds, succs)) {
                 delete newNode;
-                return;
+                return false;
             }
 
             for (int i = 0; i <= lvl; i++) {
@@ -163,7 +164,7 @@ public:
 
             for (int i = 1; i <= lvl; i++) {
                 while (true) {
-                    if (marked(newNode->next[0].load())) return;
+                    if (marked(newNode->next[0].load())) return true;
                     if (ptrOf(preds[i]->next[i].load()) == newNode) break;
 
                     expected = pack(succs[i], false);
@@ -177,7 +178,7 @@ public:
             }
 
             raiseLevel(lvl);
-            return;
+            return true;
         }
     }
 

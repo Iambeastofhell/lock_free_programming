@@ -27,5 +27,9 @@ compare:
 	$(CXX) $(CXXFLAGS) benchmarking.cpp -o compare
 	./compare
 
+urlDedup:
+	$(CXX) $(CXXFLAGS) UrlDeduplicator.cpp -o urlDedup
+	./urlDedup
+
 clean:
-	rm -f coarseGain fineGrain skipList skipListFineGrain lockFreeList lockFreeSkipList compare
+	rm -f coarseGain fineGrain skipList skipListFineGrain lockFreeList lockFreeSkipList compare urlDedup

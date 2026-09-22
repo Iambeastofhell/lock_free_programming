@@ -169,3 +169,49 @@ SkipList LockFree     4         236         1694915
 ```
 
 Fine-grained linked list is the worst: it takes the most time and has the lowest throughput at both 1 and 4 threads, because hand-over-hand locking adds a lot of mutex overhead. Coarse skip list is fastest with one thread, but at 4 threads it slows down as everyone fights for one lock. Lock-free linked list beats both locked lists, especially at 4 threads (about 709k ops/sec vs 51k coarse). Fine-grained and lock-free skip lists scale the best; lock-free skip list is the overall winner at 4 threads (least time, highest ops/sec).
+
+We already benchmarked skip lists in `make compare` (table above). They perform well: even the coarse skip list is much faster than either linked list, and at 4 threads the lock-free skip list is the fastest structure we measured. Because of that, the application below uses the **lock-free skip list**, not extra application-level benchmarking.
+
+### Application: concurrent URL / request de-duplicator
+
+This is a common systems problem: many threads want to **fetch or process the same URL** (web crawler, CDN origin pull, image thumbnailer, API client). Doing the network work twice is wasteful and can stampede a backend. We keep a shared index of URLs that are **already done** (`seen`) and URLs that are **currently being fetched** (`inFlight`).
+
+#### What the algorithm is
+
+Each URL is hashed to a 31-bit integer key (the skip list stores `int`, like the rest of this project). Workers then:
+
+1. **`seen.contains(key)`** — if we already finished this URL, skip it.
+2. **`inFlight.insert(key)`** — insert is now *try-insert*: it returns `true` only if this thread created the node. If another worker already inserted the same key, we skip (someone else is fetching).
+3. Perform the fake fetch (short sleep standing in for HTTP).
+4. **`seen.insert(key)`** then **`inFlight.remove(key)`** — remember completion and drop the in-flight marker so the structure does not grow without bound.
+
+No global mutex around the index. Progress for one URL does not block lookups of other URLs the way a single coarse lock would.
+
+#### Why a skip list (what we get)
+
+* **Expected O(log n) search/insert/delete**, not O(n) like a linked list. A crawler or CDN can hold thousands of in-flight and millions of seen keys; a list would crawl.
+* **Ordered keys** come for free (sorted by hash). That matches how production skip lists are used as in-memory ordered maps, not only as sets.
+* **Lock-free updates** so readers are not blocked by a writer and writers do not serialize on one lock. Our Week 5 numbers showed lock-free skip list pulling ahead at 4 threads (~1.69M ops/sec vs ~374k for coarse skip list).
+* **Duplicate insert is a no-op for the loser**, which is exactly “only one owner of this fetch.”
+
+The demo (`UrlDeduplicator.cpp`) submits **800 jobs** (4 workers × 200) over a catalog of **10 URLs**, so the same URLs are heavily overlapped on purpose. Almost all jobs should be skipped; only about one fetch per unique URL should run (hash collisions on `int` are possible but unlikely on 10 strings).
+
+```bash
+make urlDedup
+```
+
+#### Notes
+
+* This is an **in-memory** de-dup cache for one process, not a distributed bloom filter or Redis cluster. The same *idea* (shared concurrent set of keys) is what CDNs use so two edge threads do not both pull the same origin object.
+* Keys are hashes of URL strings. A production version would use 64-bit keys or store the string in the node to avoid hash collisions.
+* `seen` is never compacted in the demo; a real crawler would shard, expire, or spill to disk.
+* Memory reclamation is still the Harris-style **retire list** in our skip list: nodes are unlinked with CAS, freed later.
+
+#### Who uses skip lists (or the same idea) in real software
+
+* **Redis** encodes sorted sets (`ZADD` / `ZRANGE`) with a skip list plus a hash table so range queries stay logarithmic. See the Redis sorted-set docs and the `t_zset.c` implementation ([sorted sets](https://redis.io/docs/latest/develop/data-types/sorted-sets/), [source](https://github.com/redis/redis/blob/unstable/src/t_zset.c)).
+* **LevelDB** (Google) uses a skip list as the **memtable**: all recent writes land in a concurrent-friendly in-memory skip list before they are compacted to SSTables ([`db/skiplist.h`](https://github.com/google/leveldb/blob/main/db/skiplist.h)).
+* **RocksDB** (Meta) does the same with an inline skip list memtable ([`memtable/inlineskiplist.h`](https://github.com/facebook/rocksdb/blob/main/memtable/inlineskiplist.h)).
+* **Java `ConcurrentSkipListMap` / `ConcurrentSkipListSet`** (`java.util.concurrent`) is a lock-free-ish concurrent skip list map used as a concurrent ordered map in the JDK; systems such as Apache Cassandra have historically used concurrent skip-list maps for in-memory indexes ([OpenJDK ConcurrentSkipListMap](https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/concurrent/ConcurrentSkipListMap.java)).
+
+None of these products is “our homework skip list,” but they are the same family: **in-memory ordered sets/maps with cheap concurrent lookup**, which is what the URL de-duplicator is doing with hashed request keys.

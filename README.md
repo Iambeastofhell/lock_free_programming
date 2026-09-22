@@ -119,28 +119,28 @@ example output of
 ```bash
 make compare 
 ```
-
-Structure             Threads   Time(ms)    Ops/sec
------------------------------------------------------------
-
-LinkedList Coarse     1         100         1000000
-LinkedList Fine       1         556         179856
-SkipList Coarse       1         12          8333333
-SkipList Fine         1         22          4545454
------------------------------------------------------------
-
-LinkedList Coarse     4         840         476190
-LinkedList Fine       4         2216        180505
-SkipList Coarse       4         124         3225806
-SkipList Fine         4         27          14814814
------------------------------------------------------------
-
-LinkedList Coarse     8         2822        283486
-LinkedList Fine       8         3114        256904
-SkipList Coarse       8         317         2523659
-SkipList Fine         8         38          21052631
------------------------------------------------------------
-
+<!---->
+<!-- Structure             Threads   Time(ms)    Ops/sec -->
+<!-- ----------------------------------------------------------- -->
+<!---->
+<!-- LinkedList Coarse     1         100         1000000 -->
+<!-- LinkedList Fine       1         556         179856 -->
+<!-- SkipList Coarse       1         12          8333333 -->
+<!-- SkipList Fine         1         22          4545454 -->
+<!-- ----------------------------------------------------------- -->
+<!---->
+<!-- LinkedList Coarse     4         840         476190 -->
+<!-- LinkedList Fine       4         2216        180505 -->
+<!-- SkipList Coarse       4         124         3225806 -->
+<!-- SkipList Fine         4         27          14814814 -->
+<!-- ----------------------------------------------------------- -->
+<!---->
+<!-- LinkedList Coarse     8         2822        283486 -->
+<!-- LinkedList Fine       8         3114        256904 -->
+<!-- SkipList Coarse       8         317         2523659 -->
+<!-- SkipList Fine         8         38          21052631 -->
+<!-- ----------------------------------------------------------- -->
+<!---->
 ## Week 5
 
 ### Lock-free linked list and skip list

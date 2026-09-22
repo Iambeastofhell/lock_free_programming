@@ -17,9 +17,15 @@ skipListFineGrain:
 	$(CXX) $(CXXFLAGS) SkipList_FineGrain.cpp -o skipListFineGrain
 	./skipListFineGrain
 
+lockFree:
+	$(CXX) $(CXXFLAGS) LinkedList_LockFree.cpp -o lockFreeList
+	./lockFreeList
+	$(CXX) $(CXXFLAGS) SkipList_LockFree.cpp -o lockFreeSkipList
+	./lockFreeSkipList
+
 compare:
 	$(CXX) $(CXXFLAGS) benchmarking.cpp -o compare
 	./compare
 
 clean:
-	rm -f coarseGain fineGrain skipList skipListFineGrain compare
+	rm -f coarseGain fineGrain skipList skipListFineGrain lockFreeList lockFreeSkipList compare

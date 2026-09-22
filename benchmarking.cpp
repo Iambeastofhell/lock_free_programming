@@ -8,6 +8,8 @@
 #include "LinkedList_FineGrain.hpp"
 #include "SkipList_lock.hpp"
 #include "SkipList_FineGrain.hpp"
+#include "LinkedList_LockFree.hpp"
+#include "SkipList_LockFree.hpp"
 
 using namespace std;
 using namespace chrono;
@@ -47,13 +49,13 @@ double runBenchmark(const string& name, int numThreads) {
     double throughput = duration > 0 ? (double)totalOperations / duration * 1000.0 : 0.0;
 
     cout << left << setw(22) << name << setw(10) << numThreads
-         << setw(12) << duration << setw(15) << (long long)throughput << '\n';
+         << setw(12) << duration << setw(15) << (long long)throughput << '\n' << flush;
 
     return throughput;
 }
 
 int main() {
-    vector<int> threadCounts = {1, 4, 8};
+    vector<int> threadCounts = {1, 4};
 
     cout << "Linked List / Skip List Lock Comparison\n";
     cout << "========================================\n";
@@ -66,6 +68,8 @@ int main() {
         runBenchmark<FineGrainLinkedList>("LinkedList Fine", t);
         runBenchmark<CoarseSkipList>("SkipList Coarse", t);
         runBenchmark<FineGrainSkipList>("SkipList Fine", t);
+        runBenchmark<LockFreeLinkedList>("LinkedList LockFree", t);
+        runBenchmark<LockFreeSkipList>("SkipList LockFree", t);
         cout << string(59, '-') << '\n';
     }
 

@@ -103,3 +103,69 @@ LinkedList Fine       8         3114        256904
 SkipList Coarse       8         317         2523659
 SkipList Fine         8         38          21052631
 -----------------------------------------------------------
+
+## Week 5
+
+### Lock-free linked list and skip list
+
+In Week 5 we implemented **lock-free** versions of the linked list and skip list using **compare-and-swap (CAS)** instead of mutexes.
+
+Both structures pack a **mark bit** into the low bit of each next pointer (Harris-style):
+
+* An unmarked pointer means the node is still in the structure.
+* A marked pointer means the node is **logically deleted**. Later searches physically unlink it with CAS, so concurrent operations help finish a delete.
+
+Nodes are **retired** rather than freed immediately, so a thread that still holds a pointer to a deleted node cannot crash on a use-after-free.
+
+### Lock-free linked list
+
+A sorted singly linked list with a sentinel head. Operations:
+
+1. **`push()`** — CAS the predecessor's next pointer to insert a node (duplicate values are ignored).
+2. **`contains()`** — Walk unmarked nodes until the value is found or passed.
+3. **`pop()` / `pop(value)`** — Mark the target next pointer, then CAS it out of the list.
+
+### Lock-free skip list
+
+Each level is a lock-free list. Insert links level 0 first, then higher levels. Remove marks higher levels first, then level 0, then unlinks.
+
+1. **`insert()`** — Random height, then CAS at each level.
+2. **`contains()`** — Search from the top level down, skipping marked nodes.
+3. **`remove()`** — Logical mark, then physical unlink.
+
+### Running
+
+Standalone demos (linked list, then skip list):
+
+```bash
+make lockFree
+```
+
+Full comparison including lock-free structures (1 and 4 threads):
+
+```bash
+make compare
+```
+
+Example output:
+
+```
+Structure             Threads   Time(ms)    Ops/sec
+-----------------------------------------------------------
+LinkedList Coarse     1         651         153609
+LinkedList Fine       1         7084        14116
+SkipList Coarse       1         64          1562500
+SkipList Fine         1         113         884955
+LinkedList LockFree   1         282         354609
+SkipList LockFree     1         95          1052631
+-----------------------------------------------------------
+LinkedList Coarse     4         7771        51473
+LinkedList Fine       4         35409       11296
+SkipList Coarse       4         1070        373831
+SkipList Fine         4         249         1606425
+LinkedList LockFree   4         564         709219
+SkipList LockFree     4         236         1694915
+-----------------------------------------------------------
+```
+
+Fine-grained linked list is the worst: it takes the most time and has the lowest throughput at both 1 and 4 threads, because hand-over-hand locking adds a lot of mutex overhead. Coarse skip list is fastest with one thread, but at 4 threads it slows down as everyone fights for one lock. Lock-free linked list beats both locked lists, especially at 4 threads (about 709k ops/sec vs 51k coarse). Fine-grained and lock-free skip lists scale the best; lock-free skip list is the overall winner at 4 threads (least time, highest ops/sec).

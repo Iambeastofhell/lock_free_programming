@@ -7,6 +7,43 @@ Benchmarking and implementing five variations of a linked list, ranging from coa
 
 The aim of this project is to gain a deeper understanding of lock-free programming and concurrent data structures, while also evaluating the performance of different synchronization strategies to determine which approach is best suited for different workloads.
 
+### Project timeline
+
+```mermaid
+flowchart LR
+    W1["Week 1<br/>Linked list<br/>coarse lock"]
+    W2A["Week 2<br/>Linked list<br/>fine-grain"]
+    W2B["Week 2<br/>Skip list<br/>coarse lock"]
+    W3["Week 3<br/>Benchmark<br/>lists"]
+    W4A["Week 4<br/>Skip list<br/>fine-grain"]
+    W4B["Week 4<br/>Benchmark<br/>skip lists"]
+    W5A["Week 5<br/>Lock-free<br/>list + skip list"]
+    W5B["Week 5<br/>URL de-duplicator"]
+
+    W1 --> W2A --> W3
+    W1 --> W2B --> W4A --> W4B --> W5A --> W5B
+```
+
+| Step | What we built | Sync |
+|------|----------------|------|
+| 1 | Linked list | one mutex for the whole list |
+| 2 | Linked list | per-node locks (hand-over-hand) |
+| 3 | Skip list | one mutex for the whole skip list |
+| 4 | Benchmarks | compare coarse vs fine lists (then skip lists) |
+| 5 | Skip list | fine-grain / optimistic node locks |
+| 6 | Linked list + skip list | lock-free CAS + mark bits |
+| 7 | URL / request de-duplicator | lock-free skip list as a concurrent set |
+
+```
+lock-based list  -->  fine-grain list  -->  skip list (coarse)
+                                              |
+                                              v
+                              skip list (fine)  -->  lock-free list & skip list
+                                                              |
+                                                              v
+                                                    URL de-duplicator (app)
+```
+
 ## Week 1
 
 ### Coarse-Grained Locking

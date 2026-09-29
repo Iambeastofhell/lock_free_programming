@@ -252,3 +252,54 @@ make urlDedup
 * **Java `ConcurrentSkipListMap` / `ConcurrentSkipListSet`** (`java.util.concurrent`) is a lock-free-ish concurrent skip list map used as a concurrent ordered map in the JDK; systems such as Apache Cassandra have historically used concurrent skip-list maps for in-memory indexes ([OpenJDK ConcurrentSkipListMap](https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/concurrent/ConcurrentSkipListMap.java)).
 
 None of these products is “our homework skip list,” but they are the same family: **in-memory ordered sets/maps with cheap concurrent lookup**, which is what the URL de-duplicator is doing with hashed request keys.
+
+
+
+### Application 2: Decremental Weakly Connected Components (WCC)
+
+#### What is it?
+
+A **weakly connected component (WCC)** of a directed graph is a group of vertices
+that are all connected to each other if we ignore edge directions. **Decremental**
+means the graph only loses edges over time (no insertions after setup). Deleting an
+edge can **split** a component, but can never merge two. The goal is to keep the
+component labels correct after deletions without recomputing the whole graph.
+
+#### Our approach
+
+* Each vertex has its own **lock-free skip list** (`adj[u]`) that stores its neighbours.
+  Every edge (u,v) is stored in both `adj[u]` and `adj[v]`, so direction is ignored.
+* The graph is built by several threads calling `insert()` at the same time.
+* One BFS labels all vertices with a component id.
+* Edges are then deleted by several threads calling the lock-free `remove()`.
+  Each deletion marks its component as **dirty**.
+* After each batch, `update()` re-runs BFS **only inside dirty components**. The first
+  piece keeps the old label and new pieces get fresh labels. Clean components are
+  never touched.
+* Correctness is checked after every batch against a sequential union-find built from
+  the surviving edges (same component count and same grouping of vertices).
+
+#### Why skip lists?
+
+Adjacency sets are updated concurrently by many threads. The lock-free skip list gives
+O(log n) insert/remove/contains with no global lock, so deletions of different edges
+do not block each other. Sorted neighbours also come for free.
+
+#### Running
+
+```bash
+make decrementalWCC
+```
+
+Expected output: the number of components rises after each deletion batch (ending at
+the number of vertices once all edges are removed), every round prints `OK`, and the
+last line is `ALL CHECKS PASSED`.
+
+#### Notes
+
+* Deletions run concurrently; BFS/relabelling runs between batches while no thread
+  is modifying the graph.
+* `update()` scans all vertices once to find dirty components, then explores only those.
+* Removed skip list nodes are retired (Harris-style), not freed immediately, as before.
+* It's a batch decremental algorithm. We fix components after a group of deletions, not after every single one.
+* The update BFS is single-threaded. Only the graph building and edge deletion are parallel.

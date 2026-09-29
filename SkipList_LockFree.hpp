@@ -235,6 +235,16 @@ public:
             node = ptrOf(node->next[0].load());
         }
     }
+    //This fn is specifically for our decremental wc.
+    vector<int> toVector() {
+        vector<int> out;
+        Node* node = ptrOf(head->next[0].load());
+        while (node && node->value != INT_MAX) {
+            if (!marked(node->next[0].load())) out.push_back(node->value);
+            node = ptrOf(node->next[0].load());
+        }
+        return out;
+    }
 };
 
 } // namespace lfsl

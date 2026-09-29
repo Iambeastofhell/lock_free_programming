@@ -31,5 +31,9 @@ urlDedup:
 	$(CXX) $(CXXFLAGS) UrlDeduplicator.cpp -o urlDedup
 	./urlDedup
 
+decrementalWCC:
+	$(CXX) $(CXXFLAGS) DecrementalWCC.cpp -o decrementalWCC
+	./decrementalWCC
+
 clean:
 	rm -f coarseGain fineGrain skipList skipListFineGrain lockFreeList lockFreeSkipList compare urlDedup

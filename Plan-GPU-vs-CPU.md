@@ -137,3 +137,6 @@ Because transactions run one at a time, the buffers are not being modified while
 3. Should deletes be **buffered and applied at flush time** (our design), or applied immediately?
 
 4. What should the final result focus on: the thresholds, the mixed-workload comparison, or both?
+
+## 8 GPU
+- RTX 3050 with compute capacity 8.6

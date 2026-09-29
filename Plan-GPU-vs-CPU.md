@@ -127,11 +127,6 @@ Because transactions run one at a time, the buffers are not being modified while
 | `HybridStore.cu`        | Hybrid structure, router, flush, transaction driver and tests   |
 | `SkipList_LockFree.hpp` | Existing, reused for the buffers (with the `toVector()` method) |
 
-```bash
-make gpuSearch    # week 1 benchmark
-make hybrid       # full hybrid demo, tests and benchmark
-```
-
 
 ## 7. Questions for you
 

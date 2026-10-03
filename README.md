@@ -44,7 +44,7 @@ lock-based list  -->  fine-grain list  -->  skip list (coarse)
                                                     URL de-duplicator (app)
 ```
 
-## Week 1
+## Week 1-2
 
 ### Coarse-Grained Locking
 
@@ -60,7 +60,7 @@ We implemented three basic operations:
 2. **`pop()`** — Write-heavy operation that removes a node from the linked list.
 3. **`contains()`** — Read-heavy operation that searches for a given value in the linked list.
 
-## Week 2
+## Week 3-4
 
 ### Fine-Grained Locking
 
@@ -90,7 +90,7 @@ Our implementation currently uses a **single mutex** to protect the entire Skip 
 3. **`remove()`** — Removes a value and updates the required forward pointers.
 4. **`print()`** — Prints the elements of the Skip List.
 
-## Week 3
+## Week 5
 
 ### Benchmarking
 
@@ -106,7 +106,7 @@ It measures the **execution time** and **throughput (operations/second)** for ea
 
 We also updated the coarse-grained and fine-grained implementations to separate the data-structure code into header files, making them easier to reuse with the benchmarking code.
 
-## Week 4
+## Week 6
 
 ### Fine grained skip lists
 
@@ -141,7 +141,6 @@ make compare
 <!-- SkipList Fine         8         38          21052631 -->
 <!-- ----------------------------------------------------------- -->
 <!---->
-## Week 5
 
 ### Lock-free linked list and skip list
 
@@ -253,7 +252,7 @@ make urlDedup
 
 None of these products is “our homework skip list,” but they are the same family: **in-memory ordered sets/maps with cheap concurrent lookup**, which is what the URL de-duplicator is doing with hashed request keys.
 
-
+## Week 7
 
 ### Application 2: Decremental Weakly Connected Components (WCC)
 

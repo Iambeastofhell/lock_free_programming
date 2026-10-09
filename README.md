@@ -302,3 +302,83 @@ last line is `ALL CHECKS PASSED`.
 * Removed skip list nodes are retired (Harris-style), not freed immediately, as before.
 * It's a batch decremental algorithm. We fix components after a group of deletions, not after every single one.
 * The update BFS is single-threaded. Only the graph building and edge deletion are parallel.
+
+
+
+
+# CPU-GPU Hybrid Ordered Set (OELP)
+
+All `.cu` files build **two ways**: with `nvcc` on the RTX 3050 machine
+(real GPU), and with `g++` anywhere else (CPU-emulated GPU path, for
+correctness testing without a GPU). The Makefile auto-detects `nvcc`.
+Nothing below needs a GPU to compile or run — except that the Week 1
+`T_gpu` number is only meaningful on the RTX 3050 build.
+
+Tested here with `g++ 11.4` (no GPU): all targets compile, all
+correctness checks print OK.
+
+Big picture: we keep one big set of integer keys. The "main" copy of the
+set lives on the GPU as a plain sorted array (fast to binary-search with
+one thread per query, fast to rebuild with Thrust merges). Inserts and
+deletes are never applied to the GPU array one by one — that would mean
+a PCIe copy per update. Instead they sit on the CPU in two small
+lock-free skip lists (`ins` = keys added since the last flush, `del` =
+keys removed since the last flush). When the buffers get big enough they
+are merged into the GPU array in one bulk flush. Small search batches are
+answered on the CPU against a host mirror of the array; large batches go
+to the GPU. There are no GPU skip lists anywhere — the GPU side is only
+ever a sorted array, which is the easiest shape to search and merge on a
+GPU. Transactions (one batch of a single operation type) run strictly one
+after another, so the buffers are never mutated while a search batch is
+reading them — that is what keeps the design simple and race-free.
+
+---
+
+## Week 1 — GPU bulk search + T_gpu (break-even batch size)
+
+**Goal:** answer "starting from which batch size is the GPU actually
+worth it?" Every later routing decision depends on this number, so we
+measure it first, in isolation, before any buffering or flushing exists.
+
+**Approach in detail:**
+
+1. We fix a sorted array of 2^20 integers (`0 .. N-1`) and upload it once
+   to the GPU (`d_main`). Uploading once matters: the array is read-only
+   for the whole benchmark, so no per-batch copy of the data itself.
+2. The kernel (`binarySearchKernel` in `GpuSearch.cu`) gives each query
+   key to exactly one GPU thread (`i = blockIdx.x * blockDim.x +
+   threadIdx.x`, 256 threads per block). Each thread runs an ordinary
+   binary search over `d_main` and writes 0/1 to its own output slot.
+   Threads never communicate, so there is no synchronization and no bank
+   conflicts to reason about — throughput scales with thread count until
+   memory bandwidth saturates.
+3. For every batch we time three GPU segments separately: host→device
+   copy of the queries, kernel execution, device→host copy of the
+   answers. This split is the point of the exercise: the kernel alone is
+   almost always faster than the CPU, but the two PCIe copies are a fixed
+   tax that small batches cannot amortize. The batch size at which
+   `GPU(total incl. copies) < CPU-4T` is `T_gpu`.
+4. CPU baselines for comparison: single-threaded `std::binary_search`
+   over the host array, and a 4-thread version that splits the query
+   batch into contiguous chunks (one `std::thread` per chunk, join at the
+   end). The multithreaded baseline matters because the router must beat
+   the *best* CPU option, not the naive one.
+5. Correctness: 5000 random queries (10% deliberately out of range, half
+   below 0 and half above N, so misses are exercised) are answered by
+   both paths and compared element-wise against `std::binary_search`.
+   Zero mismatches or the program exits non-zero — a wrong kernel must
+   never silently produce a benchmark table.
+6. Batch sizes are powers of ten from 1 to 1M, so the table shows the
+   crossover region on a log scale.
+
+**How to run:**
+
+```bash
+make gpuSearch
+```
+
+**What you should see (RTX 3050 + nvcc):** a table of
+CPU-1T / CPU-4T / GPU(total) / GPU(kernel) / copy times per batch size.
+`T_gpu` = smallest batch where `GPU(total) < CPU-4T`. Paste that table
+into the report — it is the Week 1 deliverable. (On a `g++`-only build
+the GPU column is CPU-emulated and only proves kernel logic, not speed.)

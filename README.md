@@ -334,7 +334,7 @@ reading them — that is what keeps the design simple and race-free.
 
 ---
 
-## Week 1 — GPU bulk search + T_gpu (break-even batch size)
+## Week 8 — GPU bulk search + T_gpu (break-even batch size)
 
 **Goal:** answer "starting from which batch size is the GPU actually
 worth it?" Every later routing decision depends on this number, so we

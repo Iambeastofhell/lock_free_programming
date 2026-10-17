@@ -53,3 +53,7 @@ gpuSearch:
 	$(CU_CXX) GpuSearch.cu -o gpuSearch
 	./gpuSearch
 
+bufferedStore:
+	$(CXX) $(CXXFLAGS) TestBufferedStore.cpp -o bufferedStore
+	./bufferedStore
+

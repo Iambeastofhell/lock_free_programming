@@ -336,49 +336,105 @@ reading them — that is what keeps the design simple and race-free.
 
 ## Week 8 — GPU bulk search + T_gpu (break-even batch size)
 
-**Goal:** answer "starting from which batch size is the GPU actually
-worth it?" Every later routing decision depends on this number, so we
-measure it first, in isolation, before any buffering or flushing exists.
+**Goal:** Determine the batch size at which GPU search becomes faster than CPU search, including data transfer overhead. This measurement will help decide when to route search queries to the GPU in later weeks.
 
-**Approach in detail:**
+### 1. Setup and Initialization
+- Create a sorted array of \(N = 2^{20}\) integers: `0, 1, 2, ..., N-1`.
+- Upload the array to GPU memory (`d_main`) **only once**.
+- Since the array remains unchanged throughout the benchmark, reuse it for every query batch instead of repeatedly transferring the entire array.
+- This benchmark runs independently, without insertion/deletion buffers or flushing logic.
 
-1. We fix a sorted array of 2^20 integers (`0 .. N-1`) and upload it once
-   to the GPU (`d_main`). Uploading once matters: the array is read-only
-   for the whole benchmark, so no per-batch copy of the data itself.
-2. The kernel (`binarySearchKernel` in `GpuSearch.cu`) gives each query
-   key to exactly one GPU thread (`i = blockIdx.x * blockDim.x +
-   threadIdx.x`, 256 threads per block). Each thread runs an ordinary
-   binary search over `d_main` and writes 0/1 to its own output slot.
-   Threads never communicate, so there is no synchronization and no bank
-   conflicts to reason about — throughput scales with thread count until
-   memory bandwidth saturates.
-3. For every batch we time three GPU segments separately: host→device
-   copy of the queries, kernel execution, device→host copy of the
-   answers. This split is the point of the exercise: the kernel alone is
-   almost always faster than the CPU, but the two PCIe copies are a fixed
-   tax that small batches cannot amortize. The batch size at which
-   `GPU(total incl. copies) < CPU-4T` is `T_gpu`.
-4. CPU baselines for comparison: single-threaded `std::binary_search`
-   over the host array, and a 4-thread version that splits the query
-   batch into contiguous chunks (one `std::thread` per chunk, join at the
-   end). The multithreaded baseline matters because the router must beat
-   the *best* CPU option, not the naive one.
-5. Correctness: 5000 random queries (10% deliberately out of range, half
-   below 0 and half above N, so misses are exercised) are answered by
-   both paths and compared element-wise against `std::binary_search`.
-   Zero mismatches or the program exits non-zero — a wrong kernel must
-   never silently produce a benchmark table.
-6. Batch sizes are powers of ten from 1 to 1M, so the table shows the
-   crossover region on a log scale.
+### 2. GPU Binary Search
+- Implement `binarySearchKernel` in `GpuSearch.cu`.
+- Assign **one GPU thread per query key** using:
+  ```cpp
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  ```
+- Use **256 threads per block**.
+- Each thread performs a standard binary search on the sorted GPU array and writes `0` (not found) or `1` (found) to its own output position.
+- Since threads work independently, no inter-thread communication or synchronization is required.
+- The kernel's performance depends on factors such as memory access patterns, GPU occupancy, and the number of queries.
 
-**How to run:**
+### 3. Measure GPU Execution Time
+Measure the following three components separately:
+
+- **H2D (Host-to-Device):** Time required to transfer query keys from CPU memory to GPU memory.
+- **Kernel Execution:** Time taken by the GPU to search all query keys.
+- **D2H (Device-to-Host):** Time required to transfer search results back to CPU memory.
+
+Calculate the total GPU time as:
+
+\[
+T_{\text{GPU}} = T_{\text{H2D}} + T_{\text{Kernel}} + T_{\text{D2H}}
+\]
+
+- The array itself is uploaded only once, so its initial upload is not repeated for every batch.
+- Measuring these components separately helps identify the overhead of data transfers versus actual computation.
+- Although GPU kernel execution may be faster than CPU execution, transfer overhead can make the GPU slower for small batches.
+
+### 4. CPU Baselines
+Compare GPU performance against two CPU implementations:
+
+- **CPU-1T:** Perform binary searches sequentially using `std::binary_search`.
+- **CPU-4T:** Divide the query batch into four contiguous chunks and process them using four separate `std::thread` instances. Join all threads before completing the measurement.
+
+**Why both baselines?**
+- CPU-1T measures single-threaded performance.
+- CPU-4T measures multithreaded performance.
+- The GPU should be compared against the faster CPU implementation, not just the single-threaded version.
+
+### 5. Correctness Testing
+- Generate **5,000 random query keys**.
+- Include approximately **10% out-of-range queries**, with misses below `0` and above `N-1`, to test unsuccessful searches.
+- Execute the queries using both the CPU and GPU paths.
+- Compare the results element-wise against `std::binary_search`.
+- If any result differs, report an error and exit with a non-zero status.
+
+**Expected result:** Zero mismatches. The program must verify correctness before presenting benchmark results as valid.
+
+### 6. Determine `T_gpu` (Break-Even Batch Size)
+- Test query batch sizes from `1` to `1,000,000`, increasing by powers of ten.
+- For each batch size, measure CPU-1T, CPU-4T, and GPU execution times.
+- Include both H2D and D2H transfers when calculating total GPU time.
+- Compare GPU total time against CPU-4T time.
+
+Define:
+
+\[
+\boxed{T_{\text{gpu}} = \min \{B : T_{\text{GPU}}(B) < T_{\text{CPU-4T}}(B)\}}
+\]
+
+Here, \(B\) represents the query batch size.
+
+**Interpretation:** `T_gpu` is the smallest *tested* batch size at which GPU search becomes faster than four-threaded CPU search. It identifies the crossover point for deciding when GPU execution is worthwhile.
+
+### 7. Run the Benchmark
 
 ```bash
 make gpuSearch
 ```
 
-**What you should see (RTX 3050 + nvcc):** a table of
-CPU-1T / CPU-4T / GPU(total) / GPU(kernel) / copy times per batch size.
-`T_gpu` = smallest batch where `GPU(total) < CPU-4T`. Paste that table
-into the report — it is the Week 1 deliverable. (On a `g++`-only build
-the GPU column is CPU-emulated and only proves kernel logic, not speed.)
+- The Makefile automatically detects whether `nvcc` is available.
+- With `nvcc`, the program builds for actual GPU execution.
+- With `g++`, it builds the CPU-emulated GPU path for correctness testing.
+
+### 8. Expected Output and Deliverable
+
+On the **RTX 3050 with `nvcc`**, the program prints a performance table containing:
+
+| Metric | Description |
+|---|---|
+| Batch Size | Number of query keys searched |
+| CPU-1T | Single-threaded CPU execution time |
+| CPU-4T | Four-threaded CPU execution time |
+| GPU H2D | Query transfer time |
+| GPU Kernel | GPU binary search execution time |
+| GPU D2H | Result transfer time |
+| GPU Total | H2D + kernel + D2H |
+
+**What you should see**
+- Record the complete benchmark table.
+- Identify and report the measured `T_gpu`.
+- Use this value to guide future CPU-versus-GPU search routing decisions.
+
+**Important note:** On a machine without a GPU, the `g++` build verifies the CPU-emulated GPU path's logic and correctness, but its execution times do not represent actual GPU performance. Only measurements from the RTX 3050 build are meaningful for determining `T_gpu`.

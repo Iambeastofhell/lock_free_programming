@@ -364,9 +364,7 @@ Measure the following three components separately:
 
 Calculate the total GPU time as:
 
-\[
 T_{\text{GPU}} = T_{\text{H2D}} + T_{\text{Kernel}} + T_{\text{D2H}}
-\]
 
 - The array itself is uploaded only once, so its initial upload is not repeated for every batch.
 - Measuring these components separately helps identify the overhead of data transfers versus actual computation.
@@ -438,3 +436,68 @@ On the **RTX 3050 with `nvcc`**, the program prints a performance table containi
 - Use this value to guide future CPU-versus-GPU search routing decisions.
 
 **Important note:** On a machine without a GPU, the `g++` build verifies the CPU-emulated GPU path's logic and correctness, but its execution times do not represent actual GPU performance. Only measurements from the RTX 3050 build are meaningful for determining `T_gpu`.
+
+
+## Week 9 — CPU Buffers (Insert/Delete) + Combined Search
+
+Goal: Make inserts and deletes cheap by buffering updates on the CPU, while ensuring searches return correct answers even when the buffers are non-empty.
+
+### 1. Data Structures
+
+- `main_`: Sorted `vector<int>` representing the GPU array.
+- `ins`: `LockFreeSkipList` storing pending inserts.
+- `del`: `LockFreeSkipList` storing pending deletes.
+- Reuse `SkipList_LockFree.hpp` from Week 2 without modifications — no new concurrent data structure is implemented.
+
+### 2. `insertBatch(keys)`
+
+- For every key:
+  - First, call `del.remove(key)` to cancel any pending deletion.
+  - Then, call `ins.insert(key)` to record the pending insertion.
+- Split the batch across 4 CPU threads using `BufferedStore::parallelFor`, with contiguous index chunks assigned to each thread.
+- The lock-free skip list supports concurrent operations without requiring external locks; concurrent operations on the same key are handled internally using CAS.
+
+### 3. `deleteBatch(keys)`
+
+- For every key:
+  - First, call `ins.remove(key)` to cancel any pending insertion.
+  - Then, call `del.insert(key)` to record the pending deletion.
+- This mirrors the insert operation and keeps track of updates that have not yet been applied to `main_`.
+
+### 4. `searchOne(k)` — Search Order
+
+Check the following in exactly this order:
+
+1. Check `del.contains(k)` → If present, return a miss. A pending deletion hides the key even if it still exists in `main_`.
+2. Check `ins.contains(k)` → If present, return a hit. A pending insertion is visible even if the key is not yet in `main_`.
+3. Search `main_` using `std::binary_search` and return the result.
+
+\- Why this order matters: `del` must take priority over `ins`. If a key is inserted and then deleted in the same epoch, it may exist in both buffers, but the search must return absent because the deletion is the newer intent.
+
+### 5. `searchBatch(keys)`
+
+- Parallelize searches across 4 CPU threads, using the same `parallelFor` approach.
+- No external locks are required because transactions are sequential: no writer is active during a search batch.
+- Multiple concurrent readers can safely call the lock-free skip lists' `contains` operations.
+
+### 6. Correctness Testing — `TestBufferedStore.cpp`
+
+- Initialize `main_` with keys `0..199999` (200,000 elements).
+- Initialize a reference `std::set` with the same keys.
+- Run 20 rounds, each containing:
+  - Random 2,000-key insert batch.
+  - Random 2,000-key delete batch.
+  - Random 5,000-key search batch.
+- Apply every insert and delete to both `BufferedStore` and the reference `std::set`.
+- Compare every search result element-wise against the reference set.
+- Generate keys from `[-N/2, 2N)` to cover:
+  - Inserting fresh keys.
+  - Deleting absent keys.
+  - Duplicate operations.
+  - Searching for present and absent keys.
+
+### Expected Output
+
+```
+BufferedStore: 20 rounds ... all match std::set. OK
+```

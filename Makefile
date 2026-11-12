@@ -39,21 +39,28 @@ clean:
 	rm -f coarseGain fineGrain skipList skipListFineGrain lockFreeList lockFreeSkipList compare urlDedup
 	rm -f gpuSearch bufferedStore hybrid benchHybrid
 
-# ---------------- OELP: CPU-GPU hybrid ordered set (Weeks 1-4) ----------------
-# If nvcc exists (lab machine / RTX 3050) the .cu files build with CUDA.
-# Otherwise they build with g++ in CPU-emulation mode so correctness can
-# still be tested without a GPU. Nothing here needs a GPU to compile/run.
 HAVE_NVCC := $(shell command -v nvcc 2>/dev/null)
 ifeq ($(HAVE_NVCC),)
 CU_CXX = $(CXX) $(CXXFLAGS) -x c++
 else
 CU_CXX = nvcc -O2 -std=c++17 --expt-extended-lambda -arch=sm_86
 endif
+
 gpuSearch:
 	$(CU_CXX) GpuSearch.cu -o gpuSearch
 	./gpuSearch
 
+# Week 2: CPU buffered store (lock-free skip-list buffers), verified vs std::set
 bufferedStore:
 	$(CXX) $(CXXFLAGS) TestBufferedStore.cpp -o bufferedStore
 	./bufferedStore
 
+# Week 3: full hybrid (router + flush + random transaction streams), vs std::set
+hybrid:
+	$(CU_CXX) HybridStore.cu -o hybrid
+	./hybrid
+
+# Week 4: mixed-workload benchmarks (hybrid vs lock-free vs coarse baselines)
+benchHybrid:
+	$(CXX) $(CXXFLAGS) BenchHybrid.cpp -o benchHybrid
+	./benchHybrid

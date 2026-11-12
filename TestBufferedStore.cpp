@@ -4,6 +4,7 @@
 #include <numeric>
 #include <random>
 #include <set>
+#include <functional>
 
 #include "BufferedStore.hpp"
 

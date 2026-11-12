@@ -64,3 +64,10 @@ hybrid:
 benchHybrid:
 	$(CXX) $(CXXFLAGS) BenchHybrid.cpp -o benchHybrid
 	./benchHybrid
+
+graph:
+	$(CXX) $(CXXFLAGS) BenchHybrid.cpp -o benchHybrid
+	./benchHybrid --csv > benchmark_results.csv
+	$(CU_CXX) GpuSearch.cu -o gpuSearch
+	./gpuSearch --csv > gpu_search_results.csv
+	python3 plot_benchmarks.py benchmark_results.csv gpu_search_results.csv benchmark_results.png

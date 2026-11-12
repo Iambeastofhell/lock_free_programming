@@ -638,3 +638,47 @@ make benchHybrid
 - Expected output: timing table for the three designs + one line per `T_flush` value
 - All numbers are machine-dependent: re-run on the lab machine and paste fresh tables into the README/report
 - Do **not** quote the CPU-emulated numbers
+
+## Latest benchmark run
+
+The graph and CSV files are generated with:
+
+```bash
+make graph
+```
+
+`benchmark_results.png` is the graph. `benchmark_results.csv` contains the mixed-workload and `T_flush` results. The GPU search data is written separately to `gpu_search_results.csv`.
+
+### GPU search results
+
+The measured batch sizes were `1, 10, 100, 1K, 10K, 100K, 1M`. Times are in milliseconds.
+
+| Batch size | CPU-1T | CPU-4T | GPU total | GPU kernel | H2D | D2H |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.000 | 0.138 | 0.294 | 0.030 | 0.121 | 0.016 |
+| 10 | 0.002 | 0.271 | 0.423 | 0.034 | 0.241 | 0.011 |
+| 100 | 0.014 | 0.110 | 0.447 | 0.034 | 0.249 | 0.010 |
+| 1,000 | 0.138 | 0.170 | 0.204 | 0.034 | 0.014 | 0.012 |
+| 10,000 | 1.215 | 0.568 | 0.569 | 0.146 | 0.257 | 0.015 |
+| 100,000 | 11.510 | 3.458 | 1.776 | 1.118 | 0.186 | 0.053 |
+| 1,000,000 | 113.725 | 30.377 | 10.613 | 7.888 | 1.310 | 0.400 |
+
+For the tested batch sizes, `T_gpu` is approximately `100,000`, since this is the first batch where the GPU total is lower than CPU-4T. The timings are already very close at `10,000` queries, but the GPU is still slightly slower at that point.
+
+### Mixed workload results
+
+| Workload | Hybrid | Lock-free | Coarse |
+|---|---:|---:|---:|
+| 90% search / 10% update | 7.6 ms | 218.6 ms | 15.3 ms |
+| 50% search / 50% update | 24.6 ms | 225.3 ms | 10.0 ms |
+
+### `T_flush` sweep
+
+| `T_flush` | Hybrid time |
+|---:|---:|
+| 2,000 | 6.3 ms |
+| 8,000 | 7.7 ms |
+| 20,000 | 7.3 ms |
+| 80,000 | 7.5 ms |
+
+These timings are from one run and can change with machine load and GPU state.

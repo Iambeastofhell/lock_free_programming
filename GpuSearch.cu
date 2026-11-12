@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <numeric>
 #include <random>
 #include <thread>
@@ -132,7 +133,8 @@ static double msSince(std::chrono::high_resolution_clock::time_point t0) {
 }
 
 // ---------------- driver ----------------
-int main() {
+int main(int argc, char** argv) {
+    bool csv = argc > 1 && std::strcmp(argv[1], "--csv") == 0;
     const int N = 1 << 20;                 // sorted main array: 0..N-1
     std::vector<int> main_(N);
     std::iota(main_.begin(), main_.end(), 0);
@@ -153,14 +155,20 @@ int main() {
         gpu.search(q, got, a, b, c);
         int bad = 0;
         for (size_t i = 0; i < q.size(); i++) bad += (ref[i] != got[i]);
-        printf("[correctness] mismatches vs std::binary_search: %d / %zu  %s\n",
-               bad, q.size(), bad == 0 ? "OK" : "FAIL");
+        if (!csv) {
+            printf("[correctness] mismatches vs std::binary_search: %d / %zu  %s\n",
+                   bad, q.size(), bad == 0 ? "OK" : "FAIL");
+        }
         if (bad) return 1;
     }
 
     // --- throughput vs batch size ---
-    printf("\nBatch      CPU-1T        CPU-4T        GPU(total)    GPU(kernel)   GPU h2d+d2h\n");
-    printf("--------------------------------------------------------------------------------\n");
+    if (csv) {
+        printf("batch,cpu_1t_ms,cpu_4t_ms,gpu_total_ms,gpu_kernel_ms,gpu_h2d_ms,gpu_d2h_ms\n");
+    } else {
+        printf("\nBatch      CPU-1T        CPU-4T        GPU(total)    GPU(kernel)   GPU h2d+d2h\n");
+        printf("--------------------------------------------------------------------------------\n");
+    }
     const int nthreads = 4;
     for (int m : {1, 10, 100, 1000, 10000, 100000, 1000000}) {
         std::vector<int> q(m);
@@ -180,19 +188,26 @@ int main() {
         gpu.search(q, out, h2d, kern, d2h);
         double tG = msSince(t0);
 
-        printf("%7d  %8.3f ms  %8.3f ms  %8.3f ms  %8.3f ms  %8.3f ms%s\n",
-               m, t1, tN, tG, kern, h2d + d2h,
+        if (csv) {
+            printf("%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n",
+                   m, t1, tN, tG, kern, h2d, d2h);
+        } else {
+            printf("%7d  %8.3f ms  %8.3f ms  %8.3f ms  %8.3f ms  %8.3f ms%s\n",
+                   m, t1, tN, tG, kern, h2d + d2h,
 #if !HAVE_CUDA
-               "   (CPU-emulated GPU)"
+                   "   (CPU-emulated GPU)"
 #else
-               ""
+                   ""
 #endif
-        );
+            );
+        }
     }
 #if !HAVE_CUDA
-    printf("\nNOTE: built without CUDA, GPU column is CPU-emulated (kernel logic only).\n"
-           "On the RTX 3050 build with nvcc; T_gpu ~= batch size where GPU(total) < CPU-4T.\n");
+    if (!csv) {
+        printf("\nNOTE: built without CUDA, GPU column is CPU-emulated (kernel logic only).\n"
+               "On the RTX 3050 build with nvcc; T_gpu ~= batch size where GPU(total) < CPU-4T.\n");
+    }
 #endif
-    printf("DONE\n");
+    if (!csv) printf("DONE\n");
     return 0;
 }

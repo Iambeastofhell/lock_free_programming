@@ -468,8 +468,8 @@ Goal: Make inserts and deletes cheap by buffering updates on the CPU, while ensu
 
 Check the following in exactly this order:
 
-1. Check `del.contains(k)` → If present, return a miss. A pending deletion hides the key even if it still exists in `main_`.
-2. Check `ins.contains(k)` → If present, return a hit. A pending insertion is visible even if the key is not yet in `main_`.
+1. Check `del.contains(k)` -> If present, return a miss. A pending deletion hides the key even if it still exists in `main_`.
+2. Check `ins.contains(k)` -> If present, return a hit. A pending insertion is visible even if the key is not yet in `main_`.
 3. Search `main_` using `std::binary_search` and return the result.
 
 \- Why this order matters: `del` must take priority over `ins`. If a key is inserted and then deleted in the same epoch, it may exist in both buffers, but the search must return absent because the deletion is the newer intent.
@@ -501,3 +501,140 @@ Check the following in exactly this order:
 ```
 BufferedStore: 20 rounds ... all match std::set. OK
 ```
+
+
+## Week 10: CPU Buffers (ins/del) + Combined Search
+
+**Goal:** make inserts and deletes cheap by buffering them on the CPU in existing lock-free structures, and define the exact search order that keeps answers correct while the buffers are non-empty.
+
+### Approach
+
+- **State (three pieces)**
+  - `main_`: sorted `vector<int>`, standing in for the GPU array
+  - `ins` and `del`: two `LockFreeSkipList`s from `SkipList_LockFree.hpp`, reused unchanged
+  - No new concurrent data structure is written this week; it composes the earlier lock-free work
+- **`insertBatch(keys)`**
+  - For each key, first call `del.remove(key)` to cancel a pending delete of the same key (otherwise a key inserted after being deleted would still look deleted)
+  - Then call `ins.insert(key)`
+  - The batch is split across 4 CPU threads via `BufferedStore::parallelFor` (contiguous index chunks, one thread each)
+  - Safe because the skip list is lock-free: inserts/removes of different keys never block each other, and same-key races resolve inside CAS
+- **`deleteBatch(keys)`**
+  - Mirror of insert: `ins.remove(key)` first (cancels a pending insert), then `del.insert(key)`
+- **`searchOne(k)`: exact check order**
+  - (a) `del.contains(k)` → **miss** (a buffered delete hides the key even though it is still physically in `main_`)
+  - (b) `ins.contains(k)` → **hit** (a buffered insert is visible even though it is not in `main_` yet)
+  - (c) otherwise `std::binary_search` on `main_`
+  - The order is load-bearing: `del` must win over `ins`, because "deleted after insert" is the newer intent
+  - Insert-then-delete in the same epoch leaves the key in `ins` *and* `del`, and the answer must be "absent"
+- **`searchBatch`**
+  - Parallelizes reads the same way (4 threads)
+  - No locks needed: transactions are sequential, so no writer is active during a search batch, only concurrent readers, which the lock-free `contains` supports
+
+### Correctness Harness (`TestBufferedStore.cpp`)
+
+- Builds `main_` = 0..199999 plus a reference `std::set` with identical contents
+- Runs 20 rounds of:
+  - random 2000-key insert batch
+  - random 2000-key delete batch
+  - random 5000-key search batch
+- Applies every update to both the store and the `std::set`, and compares every search answer element-wise
+- Keys range over `[-N/2, 2N)`, so inserts of fresh keys, deletes of absent keys, and duplicate operations are all exercised
+
+### How to Run
+
+```bash
+make bufferedStore
+```
+
+- Expected output: `BufferedStore: 20 rounds ... all match std::set. OK`
+
+---
+
+## Week 11: Flush + Router + Transaction Driver (Full Hybrid)
+
+**Goal:** connect the Week 1 GPU array and the Week 10 buffers into one working store: route each search to the right device, periodically merge buffers into the array, and drive the whole thing with random mixed transaction streams checked against a reference.
+
+### Approach
+
+- **`HybridStore` (in `HybridStore.cu`) owns**
+  - `h_main`: host mirror of the sorted array
+  - `d_main`: device copy (CUDA builds only)
+  - `ins` / `del` skip lists
+  - Two thresholds: `t_gpu` (from Week 1) and `t_flush` (tuned in Week 12)
+- **Router: `search(keys)`**
+  - GPU path iff `keys.size() >= t_gpu`, otherwise CPU path
+  - **CPU path:** Week 10's `searchOne` loop over threads
+  - **GPU path:**
+    - Resolve buffered keys on the CPU first (each query checked against `del`/`ins`; decided queries are answered immediately)
+    - Pack only the *undecided* keys into a dense device query array
+    - Run the Week 1 kernel over `d_main`
+    - Scatter the answers back
+  - Packing matters: the GPU never sees stale data, because anything the buffers already decide never reaches it
+- **Flush**
+  - Triggered when the estimated buffered count (`bufSize`, incremented per batch) reaches `t_flush`
+  - Drain both skip lists with the existing `toVector()` (level-0 walk, already sorted), then de-duplicate
+  - Merge as `main = (main ∪ ins) ∖ del`
+    - CUDA builds: `thrust::set_union` then `thrust::set_difference` (data already on the device)
+    - CPU builds: `std::set_union` / `std::set_difference`
+  - Set semantics fall out for free:
+    - re-inserted keys survive via the union
+    - deleted keys vanish via the difference
+    - duplicates collapse
+  - Copy the result back to `h_main`, then empty both buffers by removing exactly the drained keys
+  - Flushing is sequential with respect to transactions (no batch runs concurrently with it), so draining and clearing need no extra synchronization
+- **Driver / `main()`**
+  - 60 random transactions:
+    - 60% search (batch sizes 100–8000, so *both* router branches fire)
+    - 20% insert
+    - 20% delete
+  - Every search is verified element-wise against a reference `std::set` maintained alongside
+  - After the stream, a final `flush()` plus three assertions:
+    - `ins` is empty
+    - `del` is empty
+    - `h_main` exactly equals the reference set (same size *and* same elements; catches both lost inserts and surviving deletes)
+
+### How to Run
+
+```bash
+make hybrid
+```
+
+- Expected output: `HybridStore: 60 random transactions verified vs std::set ... OK`
+- Counts of CPU- vs GPU-routed batches are printed too; sanity-check that both branches actually fired
+- Tune `tGpu` / `tFlush` in `main()` with the numbers from Week 1 and Week 12
+
+---
+
+## Week 12: Mixed Workloads, T_flush Tuning, Report
+
+**Goal:** turn the working store into a result: how does the hybrid compare against CPU-only designs on realistic mixes, and what buffer size best trades search slowdown against flush cost?
+
+### Approach
+
+- **Three designs run the *same pre-generated* transaction stream** (same seed, same keys), so timing differences come from the data structure, not luck of the draw
+  - **(A) Hybrid:** sorted `main_` + skip-list buffers + flush (CUDA parts excluded; this benchmark is about the buffering/flush trade-off, which is device-independent)
+  - **(B) Lock-free skip list alone** holding the full set (CPU-only "just use our best concurrent structure" baseline)
+  - **(C) Coarse-lock ordered set:** `std::set` + one mutex (the "naive correct" baseline)
+- **Two workload mixes**
+  - **90% search / 10% update (read-heavy):** e.g. serving lookups, where the hybrid's O(log n) array search should shine
+  - **50% / 50% (write-heavy):** buffers fill fast and flush cost dominates
+  - Each stream: 40 transactions of 2000 keys over a 100K base set
+- **`T_flush` sweep (2K → 80K on the 90/10 mix)**
+  - Tiny `T_flush`: flushes constantly, merge cost dominates, buffers never slow searches
+  - Huge `T_flush`: rarely flushes, searches pay `del` + `ins` lookups per query plus a giant occasional merge
+  - The minimum of that U-curve is the tuned `T_flush`; write it back into `HybridStore.cu`'s `main()` before the final demo
+- **Report material**
+  - Week 1 break-even table (the headline number)
+  - The two workload rows (hybrid vs both baselines)
+  - The sweep rows (justification for the chosen `T_flush`)
+  - Together they tell the full story: when the GPU wins, when buffering wins, and what the knobs are
+
+### How to Run
+
+```bash
+make benchHybrid
+```
+
+- Expected output: timing table for the three designs + one line per `T_flush` value
+- All numbers are machine-dependent: re-run on the lab machine and paste fresh tables into the README/report
+- Do **not** quote the CPU-emulated numbers
